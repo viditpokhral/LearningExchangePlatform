@@ -5,7 +5,10 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,8 +20,13 @@ import com.backend.language_exchange_backend.repository.ConversationRepository;
 import com.backend.language_exchange_backend.repository.MatchRepository;
 import com.backend.language_exchange_backend.repository.UserRepository;
 
+/**
+ * Service for match and call operations
+ */
 @Service
 public class MatchService {
+    
+    private static final Logger logger = LoggerFactory.getLogger(MatchService.class);
     
     @Autowired
     private UserRepository userRepository;
@@ -29,6 +37,12 @@ public class MatchService {
     @Autowired
     private ConversationRepository conversationRepository;
     
+    @Autowired
+    private SimpMessagingTemplate messagingTemplate;
+    
+    /**
+     * Find a compatible language partner
+     */
     @Transactional
     public MatchDTO.MatchResponse findMatch(String username) {
         User currentUser = userRepository.findByUsername(username)
@@ -41,7 +55,10 @@ public class MatchService {
         
         // Update user status to SEARCHING
         currentUser.setStatus(User.UserStatus.SEARCHING);
+        currentUser.setLastActiveAt(LocalDateTime.now());
         userRepository.save(currentUser);
+        
+        logger.info("User {} is searching for a match", username);
         
         // Find compatible users
         List<User> compatibleUsers = userRepository.findCompatibleUsers(
@@ -51,12 +68,13 @@ public class MatchService {
         );
         
         if (compatibleUsers.isEmpty()) {
-            // No match found yet, user remains in SEARCHING state
+            logger.info("No compatible users found for {}", username);
             return null;
         }
         
         // Match with the first compatible user
         User partner = compatibleUsers.get(0);
+        logger.info("Found match: {} <-> {}", currentUser.getUsername(), partner.getUsername());
         
         // Create match
         Match match = new Match();
@@ -72,9 +90,28 @@ public class MatchService {
         userRepository.save(currentUser);
         userRepository.save(partner);
         
-        return buildMatchResponse(match, partner);
+        // Notify both users about the match via WebSocket
+        MatchDTO.MatchResponse response1 = buildMatchResponse(match, partner);
+        MatchDTO.MatchResponse response2 = buildMatchResponse(match, currentUser);
+        
+        messagingTemplate.convertAndSendToUser(
+            currentUser.getUsername(),
+            "/queue/match-found",
+            response1
+        );
+        
+        messagingTemplate.convertAndSendToUser(
+            partner.getUsername(),
+            "/queue/match-found",
+            response2
+        );
+        
+        return response1;
     }
     
+    /**
+     * Start a call
+     */
     @Transactional
     public MatchDTO.MatchResponse startCall(Long matchId, String username) {
         Match match = matchRepository.findById(matchId)
@@ -90,9 +127,13 @@ public class MatchService {
         }
         
         // Update match status
-        match.setStatus(Match.MatchStatus.ACTIVE);
-        match.setStartedAt(LocalDateTime.now());
-        matchRepository.save(match);
+        if (match.getStatus() == Match.MatchStatus.PENDING) {
+            match.setStatus(Match.MatchStatus.ACTIVE);
+            match.setStartedAt(LocalDateTime.now());
+            matchRepository.save(match);
+            
+            logger.info("Call started for match {} in room {}", matchId, match.getRoomId());
+        }
         
         User partner = match.getUser1().getId().equals(currentUser.getId()) ? 
             match.getUser2() : match.getUser1();
@@ -100,6 +141,9 @@ public class MatchService {
         return buildMatchResponse(match, partner);
     }
     
+    /**
+     * End a call with rating and feedback
+     */
     @Transactional
     public void endCall(Long matchId, String username, MatchDTO.EndCallRequest request) {
         Match match = matchRepository.findById(matchId)
@@ -119,6 +163,8 @@ public class MatchService {
         match.setEndedAt(LocalDateTime.now());
         matchRepository.save(match);
         
+        logger.info("Call ended for match {} by user {}", matchId, username);
+        
         // Create or update conversation
         Conversation conversation = conversationRepository.findByMatchId(matchId)
             .orElse(new Conversation());
@@ -137,22 +183,32 @@ public class MatchService {
         
         conversationRepository.save(conversation);
         
-        // Update user status to ONLINE
+        // Update user statistics
         currentUser.setStatus(User.UserStatus.ONLINE);
+        currentUser.setTotalConversations(currentUser.getTotalConversations() + 1);
+        currentUser.setTotalMinutesSpoken(currentUser.getTotalMinutesSpoken() + match.getDurationInMinutes());
+        currentUser.setLastActiveAt(LocalDateTime.now());
         userRepository.save(currentUser);
         
-        // Update partner status if they've also ended
+        // Update partner status
         User partner = match.getUser1().getId().equals(currentUser.getId()) ? 
             match.getUser2() : match.getUser1();
         
-        if (partner.getStatus() == User.UserStatus.IN_CALL) {
-            // Partner is still in call, keep their status
-        } else {
-            partner.setStatus(User.UserStatus.ONLINE);
-            userRepository.save(partner);
-        }
+        partner.setStatus(User.UserStatus.ONLINE);
+        partner.setLastActiveAt(LocalDateTime.now());
+        userRepository.save(partner);
+        
+        // Notify partner that call ended
+        messagingTemplate.convertAndSendToUser(
+            partner.getUsername(),
+            "/queue/call-ended",
+            matchId
+        );
     }
     
+    /**
+     * Get match history for a user
+     */
     public List<MatchDTO.MatchHistoryResponse> getMatchHistory(String username) {
         User currentUser = userRepository.findByUsername(username)
             .orElseThrow(() -> new RuntimeException("User not found"));
@@ -186,6 +242,7 @@ public class MatchService {
             response.setCreatedAt(match.getCreatedAt());
             response.setEndedAt(match.getEndedAt());
             response.setDurationSeconds(match.getDurationInSeconds());
+            response.setDurationMinutes(match.getDurationInMinutes());
             response.setMyRating(myRating);
             response.setPartnerRating(partnerRating);
             
@@ -193,6 +250,37 @@ public class MatchService {
         }).collect(Collectors.toList());
     }
     
+    /**
+     * Get match statistics for a user
+     */
+    public MatchDTO.MatchStatsResponse getMatchStats(String username) {
+        User user = userRepository.findByUsername(username)
+            .orElseThrow(() -> new RuntimeException("User not found"));
+        
+        Long totalMatches = matchRepository.countCompletedMatchesByUserId(user.getId());
+        Long totalMinutes = conversationRepository.findTotalSpeakingTimeByUserId(user.getId());
+        Double avgDuration = conversationRepository.findAverageConversationDurationByUserId(user.getId());
+        
+        // Calculate average rating
+        List<Conversation> conversations = conversationRepository.findConversationsByUserId(user.getId());
+        Double avgRating = conversations.stream()
+            .map(Conversation::getAverageRating)
+            .filter(rating -> rating != null)
+            .mapToDouble(Double::doubleValue)
+            .average()
+            .orElse(0.0);
+        
+        return new MatchDTO.MatchStatsResponse(
+            totalMatches != null ? totalMatches : 0L,
+            totalMinutes != null ? totalMinutes : 0L,
+            avgDuration != null ? avgDuration / 60 : 0.0,  // Convert to minutes
+            avgRating
+        );
+    }
+    
+    /**
+     * Build match response DTO
+     */
     private MatchDTO.MatchResponse buildMatchResponse(Match match, User partner) {
         MatchDTO.MatchResponse response = new MatchDTO.MatchResponse();
         response.setMatchId(match.getId());
@@ -204,13 +292,16 @@ public class MatchService {
         return response;
     }
     
-    private MatchDTO.MatchResponse.UserInfo buildUserInfo(User user) {
-        MatchDTO.MatchResponse.UserInfo userInfo = new MatchDTO.MatchResponse.UserInfo();
-        userInfo.setId(user.getId());
-        userInfo.setUsername(user.getUsername());
-        userInfo.setNativeLanguage(user.getNativeLanguage());
-        userInfo.setLearningLanguage(user.getLearningLanguage());
-        userInfo.setProficiencyLevel(user.getProficiencyLevel().toString());
-        return userInfo;
+    /**
+     * Build user info DTO
+     */
+    private MatchDTO.UserInfo buildUserInfo(User user) {
+        return new MatchDTO.UserInfo(
+            user.getId(),
+            user.getUsername(),
+            user.getNativeLanguage(),
+            user.getLearningLanguage(),
+            user.getProficiencyLevel().toString()
+        );
     }
 }

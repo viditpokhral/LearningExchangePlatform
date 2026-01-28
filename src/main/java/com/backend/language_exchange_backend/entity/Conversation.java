@@ -8,6 +8,9 @@ import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
 
+/**
+ * Conversation Entity - Stores details about completed conversations
+ */
 @Entity
 @Table(name = "conversations")
 @Data
@@ -42,6 +45,9 @@ public class Conversation {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
     
+    /**
+     * Calculate average rating from both users
+     */
     public Double getAverageRating() {
         if (ratingUser1 != null && ratingUser2 != null) {
             return (ratingUser1 + ratingUser2) / 2.0;
@@ -51,5 +57,12 @@ public class Conversation {
             return ratingUser2.doubleValue();
         }
         return null;
+    }
+    
+    /**
+     * Get duration in minutes
+     */
+    public Long getDurationInMinutes() {
+        return durationSeconds / 60;
     }
 }

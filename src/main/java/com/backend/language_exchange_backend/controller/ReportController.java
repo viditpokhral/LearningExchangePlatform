@@ -20,6 +20,9 @@ import com.backend.language_exchange_backend.service.ReportService;
 
 import jakarta.validation.Valid;
 
+/**
+ * REST Controller for report operations
+ */
 @RestController
 @RequestMapping("/api/reports")
 @CrossOrigin(origins = "*", maxAge = 3600)
@@ -28,28 +31,42 @@ public class ReportController {
     @Autowired
     private ReportService reportService;
     
+    /**
+     * Create a new report
+     * POST /api/reports
+     */
     @PostMapping
     public ResponseEntity<?> createReport(
             @Valid @RequestBody ReportDTO.CreateReportRequest request,
             Authentication authentication) {
         try {
-            ReportDTO.ReportResponse response = reportService.createReport(authentication.getName(), request);
+            ReportDTO.ReportResponse response = 
+                reportService.createReport(authentication.getName(), request);
             return ResponseEntity.ok(response);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
     
+    /**
+     * Get reports made by current user
+     * GET /api/reports/my-reports
+     */
     @GetMapping("/my-reports")
     public ResponseEntity<?> getMyReports(Authentication authentication) {
         try {
-            List<ReportDTO.ReportResponse> reports = reportService.getReportsByUser(authentication.getName());
+            List<ReportDTO.ReportResponse> reports = 
+                reportService.getReportsByUser(authentication.getName());
             return ResponseEntity.ok(reports);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
     
+    /**
+     * Get all pending reports (admin endpoint)
+     * GET /api/reports/pending
+     */
     @GetMapping("/pending")
     public ResponseEntity<?> getPendingReports() {
         try {
@@ -60,12 +77,18 @@ public class ReportController {
         }
     }
     
+    /**
+     * Update report status (admin endpoint)
+     * PUT /api/reports/{reportId}/status
+     */
     @PutMapping("/{reportId}/status")
     public ResponseEntity<?> updateReportStatus(
             @PathVariable Long reportId,
-            @RequestParam String status) {
+            @RequestParam String status,
+            @RequestParam(required = false) String adminNotes) {
         try {
-            ReportDTO.ReportResponse response = reportService.updateReportStatus(reportId, status);
+            ReportDTO.ReportResponse response = 
+                reportService.updateReportStatus(reportId, status, adminNotes);
             return ResponseEntity.ok(response);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(e.getMessage());

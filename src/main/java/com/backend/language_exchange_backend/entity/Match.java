@@ -8,8 +8,14 @@ import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
 
+/**
+ * Match Entity - Represents a match between two users for language exchange
+ */
 @Entity
-@Table(name = "matches")
+@Table(name = "matches", indexes = {
+    @Index(name = "idx_matches_status", columnList = "status"),
+    @Index(name = "idx_matches_room_id", columnList = "roomId")
+})
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -31,7 +37,7 @@ public class Match {
     @Column(nullable = false)
     private MatchStatus status = MatchStatus.PENDING;
     
-    @Column(nullable = false)
+    @Column(nullable = false, unique = true)
     private String roomId;
     
     @CreationTimestamp
@@ -45,6 +51,9 @@ public class Match {
     @OneToOne(mappedBy = "match", cascade = CascadeType.ALL)
     private Conversation conversation;
     
+    /**
+     * Status of the match/call
+     */
     public enum MatchStatus {
         PENDING,    // Match created, waiting to connect
         ACTIVE,     // Call in progress
@@ -52,10 +61,20 @@ public class Match {
         CANCELLED   // Match cancelled before call started
     }
     
+    /**
+     * Calculate the duration of the call in seconds
+     */
     public Long getDurationInSeconds() {
         if (startedAt != null && endedAt != null) {
             return java.time.Duration.between(startedAt, endedAt).getSeconds();
         }
         return 0L;
+    }
+    
+    /**
+     * Calculate the duration of the call in minutes
+     */
+    public Long getDurationInMinutes() {
+        return getDurationInSeconds() / 60;
     }
 }
