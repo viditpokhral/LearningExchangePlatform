@@ -18,6 +18,9 @@ import com.backend.language_exchange_backend.service.MatchService;
 
 import jakarta.validation.Valid;
 
+/**
+ * REST Controller for match and call operations
+ */
 @RestController
 @RequestMapping("/api/matches")
 @CrossOrigin(origins = "*", maxAge = 3600)
@@ -26,13 +29,17 @@ public class MatchController {
     @Autowired
     private MatchService matchService;
     
+    /**
+     * Find a language exchange partner
+     * POST /api/matches/find
+     */
     @PostMapping("/find")
     public ResponseEntity<?> findMatch(Authentication authentication) {
         try {
             MatchDTO.MatchResponse response = matchService.findMatch(authentication.getName());
             
             if (response == null) {
-                return ResponseEntity.accepted().body("Searching for a match...");
+                return ResponseEntity.accepted().body("Searching for a match... Please wait.");
             }
             
             return ResponseEntity.ok(response);
@@ -41,8 +48,14 @@ public class MatchController {
         }
     }
     
+    /**
+     * Start a call
+     * POST /api/matches/{matchId}/start
+     */
     @PostMapping("/{matchId}/start")
-    public ResponseEntity<?> startCall(@PathVariable Long matchId, Authentication authentication) {
+    public ResponseEntity<?> startCall(
+            @PathVariable Long matchId,
+            Authentication authentication) {
         try {
             MatchDTO.MatchResponse response = matchService.startCall(matchId, authentication.getName());
             return ResponseEntity.ok(response);
@@ -51,6 +64,10 @@ public class MatchController {
         }
     }
     
+    /**
+     * End a call with rating and feedback
+     * POST /api/matches/{matchId}/end
+     */
     @PostMapping("/{matchId}/end")
     public ResponseEntity<?> endCall(
             @PathVariable Long matchId,
@@ -64,14 +81,33 @@ public class MatchController {
         }
     }
     
+    /**
+     * Get match history
+     * GET /api/matches/history
+     */
     @GetMapping("/history")
     public ResponseEntity<?> getMatchHistory(Authentication authentication) {
         try {
-            List<MatchDTO.MatchHistoryResponse> history = matchService.getMatchHistory(authentication.getName());
+            List<MatchDTO.MatchHistoryResponse> history = 
+                matchService.getMatchHistory(authentication.getName());
             return ResponseEntity.ok(history);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
+    
+    /**
+     * Get match statistics
+     * GET /api/matches/stats
+     */
+    @GetMapping("/stats")
+    public ResponseEntity<?> getMatchStats(Authentication authentication) {
+        try {
+            MatchDTO.MatchStatsResponse stats = 
+                matchService.getMatchStats(authentication.getName());
+            return ResponseEntity.ok(stats);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
 }
-

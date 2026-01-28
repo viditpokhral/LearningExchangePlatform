@@ -1,5 +1,7 @@
 package com.backend.language_exchange_backend.service;
 
+import java.time.LocalDateTime;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -14,6 +16,9 @@ import com.backend.language_exchange_backend.entity.User;
 import com.backend.language_exchange_backend.repository.UserRepository;
 import com.backend.language_exchange_backend.security.JwtUtils;
 
+/**
+ * Service for authentication operations
+ */
 @Service
 public class AuthService {
     
@@ -29,14 +34,17 @@ public class AuthService {
     @Autowired
     private JwtUtils jwtUtils;
     
+    /**
+     * Register a new user
+     */
     @Transactional
     public AuthDTO.AuthResponse register(AuthDTO.RegisterRequest request) {
-        // Check if username exists
+        // Validate username
         if (userRepository.existsByUsername(request.getUsername())) {
             throw new RuntimeException("Error: Username is already taken!");
         }
         
-        // Check if email exists
+        // Validate email
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new RuntimeException("Error: Email is already in use!");
         }
@@ -49,11 +57,15 @@ public class AuthService {
         user.setNativeLanguage(request.getNativeLanguage());
         user.setLearningLanguage(request.getLearningLanguage());
         
-        if (request.getProficiencyLevel() != null) {
+        // Set proficiency level
+        try {
             user.setProficiencyLevel(User.ProficiencyLevel.valueOf(request.getProficiencyLevel().toUpperCase()));
+        } catch (IllegalArgumentException e) {
+            user.setProficiencyLevel(User.ProficiencyLevel.BEGINNER);
         }
         
         user.setStatus(User.UserStatus.OFFLINE);
+        user.setLastActiveAt(LocalDateTime.now());
         userRepository.save(user);
         
         // Auto-login after registration
@@ -70,10 +82,15 @@ public class AuthService {
             user.getUsername(),
             user.getEmail(),
             user.getNativeLanguage(),
-            user.getLearningLanguage()
+            user.getLearningLanguage(),
+            user.getProficiencyLevel().toString()
         );
     }
     
+    /**
+     * Login user
+     */
+    @Transactional
     public AuthDTO.AuthResponse login(AuthDTO.LoginRequest request) {
         Authentication authentication = authenticationManager.authenticate(
             new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword())
@@ -87,6 +104,7 @@ public class AuthService {
         
         // Update user status to ONLINE
         user.setStatus(User.UserStatus.ONLINE);
+        user.setLastActiveAt(LocalDateTime.now());
         userRepository.save(user);
         
         return new AuthDTO.AuthResponse(
@@ -95,16 +113,21 @@ public class AuthService {
             user.getUsername(),
             user.getEmail(),
             user.getNativeLanguage(),
-            user.getLearningLanguage()
+            user.getLearningLanguage(),
+            user.getProficiencyLevel().toString()
         );
     }
     
+    /**
+     * Logout user
+     */
     @Transactional
     public void logout(String username) {
         User user = userRepository.findByUsername(username)
             .orElseThrow(() -> new RuntimeException("User not found"));
         
         user.setStatus(User.UserStatus.OFFLINE);
+        user.setLastActiveAt(LocalDateTime.now());
         userRepository.save(user);
     }
 }

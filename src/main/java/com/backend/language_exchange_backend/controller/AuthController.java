@@ -14,6 +14,9 @@ import com.backend.language_exchange_backend.service.AuthService;
 
 import jakarta.validation.Valid;
 
+/**
+ * REST Controller for authentication operations
+ */
 @RestController
 @RequestMapping("/api/auth")
 @CrossOrigin(origins = "*", maxAge = 3600)
@@ -22,6 +25,10 @@ public class AuthController {
     @Autowired
     private AuthService authService;
     
+    /**
+     * Register a new user
+     * POST /api/auth/register
+     */
     @PostMapping("/register")
     public ResponseEntity<?> register(@Valid @RequestBody AuthDTO.RegisterRequest request) {
         try {
@@ -32,6 +39,10 @@ public class AuthController {
         }
     }
     
+    /**
+     * Login user
+     * POST /api/auth/login
+     */
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody AuthDTO.LoginRequest request) {
         try {
@@ -42,14 +53,20 @@ public class AuthController {
         }
     }
     
+    /**
+     * Logout user
+     * POST /api/auth/logout
+     */
     @PostMapping("/logout")
     public ResponseEntity<?> logout(Authentication authentication) {
         try {
-            authService.logout(authentication.getName());
-            return ResponseEntity.ok("Logged out successfully");
+            if (authentication != null && authentication.isAuthenticated()) {
+                authService.logout(authentication.getName());
+                return ResponseEntity.ok("Logged out successfully");
+            }
+            return ResponseEntity.badRequest().body("User not authenticated");
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
 }
-

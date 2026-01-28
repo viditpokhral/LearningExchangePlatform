@@ -12,6 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.backend.language_exchange_backend.entity.User;
 import com.backend.language_exchange_backend.repository.UserRepository;
 
+/**
+ * Implementation of UserDetailsService for Spring Security
+ */
 @Service
 public class UserDetailsServiceImpl implements UserDetailsService {
     
@@ -24,11 +27,19 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new UsernameNotFoundException("User Not Found with username: " + username));
         
+        if (!user.getIsActive()) {
+            throw new UsernameNotFoundException("User account is deactivated: " + username);
+        }
+        
         return org.springframework.security.core.userdetails.User
                 .builder()
                 .username(user.getUsername())
                 .password(user.getPassword())
                 .authorities(new ArrayList<>())
+                .accountExpired(false)
+                .accountLocked(!user.getIsActive())
+                .credentialsExpired(false)
+                .disabled(!user.getIsActive())
                 .build();
     }
 }

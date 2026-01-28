@@ -1,31 +1,40 @@
 package com.backend.language_exchange_backend.dto;
 
-import java.time.LocalDateTime;
-
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
+
+/**
+ * DTOs for Report operations
+ */
 public class ReportDTO {
     
+    /**
+     * Create report request DTO
+     */
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
     public static class CreateReportRequest {
-        @NotNull
+        @NotNull(message = "Reported user ID is required")
         private Long reportedUserId;
         
         private Long matchId;
         
-        @NotBlank
+        @NotBlank(message = "Reason is required")
         private String reason;
         
-        @NotBlank
+        @NotBlank(message = "Description is required")
         private String description;
     }
     
+    /**
+     * Report response DTO
+     */
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
@@ -41,5 +50,6 @@ public class ReportDTO {
         private String status;
         private LocalDateTime createdAt;
         private LocalDateTime resolvedAt;
+        private String adminNotes;
     }
 }

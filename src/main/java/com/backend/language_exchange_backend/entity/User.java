@@ -14,8 +14,15 @@ import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Set;
 
+/**
+ * User Entity - Represents a user in the language exchange platform
+ */
 @Entity
-@Table(name = "users")
+@Table(name = "users", indexes = {
+    @Index(name = "idx_users_username", columnList = "username"),
+    @Index(name = "idx_users_email", columnList = "email"),
+    @Index(name = "idx_users_status", columnList = "status")
+})
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -62,12 +69,20 @@ public class User {
     @Column(nullable = false)
     private Integer reportCount = 0;
     
+    @Column(nullable = false)
+    private Integer totalConversations = 0;
+    
+    @Column(nullable = false)
+    private Long totalMinutesSpoken = 0L;
+    
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
     
     @UpdateTimestamp
     private LocalDateTime updatedAt;
+    
+    private LocalDateTime lastActiveAt;
     
     @OneToMany(mappedBy = "user1", cascade = CascadeType.ALL)
     private Set<Match> matchesAsUser1 = new HashSet<>();
@@ -81,11 +96,23 @@ public class User {
     @OneToMany(mappedBy = "reportedUser", cascade = CascadeType.ALL)
     private Set<Report> reportsReceived = new HashSet<>();
     
+    /**
+     * User proficiency levels in their learning language
+     */
     public enum ProficiencyLevel {
-        BEGINNER, INTERMEDIATE, ADVANCED, NATIVE
+        BEGINNER,       // A1-A2
+        INTERMEDIATE,   // B1-B2
+        ADVANCED,       // C1-C2
+        NATIVE          // Native speaker
     }
     
+    /**
+     * Current status of the user
+     */
     public enum UserStatus {
-        ONLINE, OFFLINE, IN_CALL, SEARCHING
+        ONLINE,     // User is online and available
+        OFFLINE,    // User is offline
+        IN_CALL,    // User is currently in a call
+        SEARCHING   // User is searching for a match
     }
 }
